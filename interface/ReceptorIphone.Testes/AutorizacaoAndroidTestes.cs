@@ -34,4 +34,14 @@ public class AutorizacaoAndroidTestes
         Assert.False(AutorizacaoAndroid.PermissaoVenceu(t0, t0.AddSeconds(59)));
         Assert.True(AutorizacaoAndroid.PermissaoVenceu(t0, t0.AddSeconds(60)));
     }
+
+    // O celular que mostrou o codigo (ou foi permitido) e nunca mandou o
+    // video nao segura a janela para sempre.
+    [Fact]
+    public void CodigoSemVideoVenceEmDoisMinutos()
+    {
+        var t0 = new DateTime(2026, 12, 4, 12, 0, 0);
+        Assert.False(AutorizacaoAndroid.CodigoVenceu(t0, t0.AddSeconds(119)));
+        Assert.True(AutorizacaoAndroid.CodigoVenceu(t0, t0.AddSeconds(120)));
+    }
 }

@@ -26,7 +26,7 @@ public sealed class RecepcaoMiracast : IDisposable
     // A tentativa em andamento (um celular por vez).
     private MiracastReceiverConnection? _atual;
     private string? _atualMac;
-    private bool _pinMostrado, _espelhou, _recusadaPorNos;
+    private bool _pinMostrado, _espelhou, _recusadaPorNos, _permitido;
     private Deferral? _adiamento;
 
     // Conexoes que a janela desligou por ja' ter um celular: o fim delas nao
@@ -72,8 +72,8 @@ public sealed class RecepcaoMiracast : IDisposable
         return await AbrirAsync(metodo);
     }
 
-    /// <summary>Troca o metodo (PIN para Permitir) e volta a escutar.</summary>
-    public async Task TrocarMetodoAsync(MetodoAndroid metodo) => await AbrirAsync(metodo);
+    /// <summary>Troca o metodo (PIN para Permitir) e volta a escutar. False se o Windows recusar.</summary>
+    public Task<bool> TrocarMetodoAsync(MetodoAndroid metodo) => AbrirAsync(metodo);
 
     private async Task<bool> AbrirAsync(MetodoAndroid metodo)
     {
@@ -107,59 +107,87 @@ public sealed class RecepcaoMiracast : IDisposable
         }
     }
 
+    // Os eventos saem dentro da trava (quem assina so' faz BeginInvoke), para
+    // a janela recebe-los na ordem em que aconteceram. Desligar e concluir o
+    // adiamento ficam fora dela: podem disparar outro evento da sessao.
+
     private void ConexaoCriada(MiracastReceiverSession s, MiracastReceiverConnectionCreatedEventArgs e)
     {
         var conexao = e.Connection;
         var aparelho = conexao.Transmitter?.Name is { Length: > 0 } n ? n : "Um celular";
         var mac = conexao.Transmitter?.MacAddress;
-        Evento? evento = null;
+        var desligar = false;
         lock (_trava)
         {
+            if (!ReferenceEquals(s, _sessao)) return; // sessao antiga, ja' fechada
             var livre = _atual is null && (PodeAceitar?.Invoke() ?? true);
             if (!livre)
             {
                 if (mac is not null) _desligadasPorNos.Add(mac);
-                Desligar(conexao);
-                return;
+                desligar = true;
             }
-            _atual = conexao;
-            _atualMac = mac;
-            _pinMostrado = _espelhou = _recusadaPorNos = false;
-            if (!string.IsNullOrEmpty(e.Pin))
+            else if (!string.IsNullOrEmpty(e.Pin))
             {
+                Comecar(conexao, mac);
                 _pinMostrado = true;
-                evento = new AndroidPin(aparelho, e.Pin);
+                AoEvento?.Invoke(new AndroidPin(aparelho, e.Pin));
             }
             else if (_metodo == MetodoAndroid.Permitir)
             {
+                Comecar(conexao, mac);
                 // Nada aparece sem o clique: o adiamento segura a conexao.
                 _adiamento = e.GetDeferral();
-                evento = new AndroidPedido(aparelho);
+                AoEvento?.Invoke(new AndroidPedido(aparelho));
+            }
+            else
+            {
+                // Pedimos PIN e o aparelho veio sem: nao entra sem autorizacao.
+                // Conta como "aparelho sem PIN" e a proxima tentativa pede Permitir.
+                if (mac is not null) _desligadasPorNos.Add(mac);
+                desligar = true;
+                AoFimDaTentativa?.Invoke(new TentativaAndroid(false, false, false));
             }
         }
-        if (evento is not null) AoEvento?.Invoke(evento);
+        if (desligar) Desligar(conexao);
+    }
+
+    private void Comecar(MiracastReceiverConnection conexao, string? mac)
+    {
+        _atual = conexao;
+        _atualMac = mac;
+        _pinMostrado = _espelhou = _recusadaPorNos = _permitido = false;
     }
 
     private void VideoCriado(MiracastReceiverSession s, MiracastReceiverMediaSourceCreatedEventArgs e)
     {
         lock (_trava)
         {
-            if (!EhAAtual(e.Connection)) return;
-            _espelhou = true;
+            if (!ReferenceEquals(s, _sessao) || !EhAAtual(e.Connection)) return;
+            var semAutorizacao = _metodo == MetodoAndroid.Permitir && !_pinMostrado && !_permitido;
+            if (!semAutorizacao)
+            {
+                _espelhou = true;
+                AoEvento?.Invoke(new AndroidEspelhando());
+                AoVideo?.Invoke(e.MediaSource);
+                return;
+            }
         }
-        AoEvento?.Invoke(new AndroidEspelhando());
-        AoVideo?.Invoke(e.MediaSource);
+        // O video chegou antes do clique em Permitir: nao mostra, desliga.
+        Recusar();
     }
 
     private void Desconectou(MiracastReceiverSession s, MiracastReceiverDisconnectedEventArgs e)
     {
-        TentativaAndroid tentativa;
         var mac = e.Connection?.Transmitter?.MacAddress;
+        Deferral? adiamento = null;
         lock (_trava)
         {
+            if (!ReferenceEquals(s, _sessao)) return;
+            TentativaAndroid tentativa;
             if (_atual is not null && EhAAtual(e.Connection))
             {
                 tentativa = new TentativaAndroid(_pinMostrado, _espelhou, _recusadaPorNos);
+                adiamento = _adiamento;
                 LimparAtual();
             }
             else if (mac is not null && _desligadasPorNos.Remove(mac))
@@ -175,38 +203,68 @@ public sealed class RecepcaoMiracast : IDisposable
             {
                 return; // outra conexao enquanto um celular esta' na janela
             }
+            AoEvento?.Invoke(new AndroidDesconectou());
+            AoFimDaTentativa?.Invoke(tentativa);
         }
-        AoEvento?.Invoke(new AndroidDesconectou());
-        AoFimDaTentativa?.Invoke(tentativa);
+        Concluir(adiamento);
     }
 
     /// <summary>A pessoa clicou em Permitir.</summary>
     public void Permitir()
     {
-        lock (_trava)
-        {
-            _adiamento?.Complete();
-            _adiamento = null;
-        }
-    }
-
-    /// <summary>A pessoa clicou em Recusar (ou o prazo venceu).</summary>
-    public void Recusar()
-    {
-        TentativaAndroid tentativa;
+        Deferral? adiamento;
         lock (_trava)
         {
             if (_atual is null) return;
-            _recusadaPorNos = true;
-            tentativa = new TentativaAndroid(_pinMostrado, _espelhou, true);
-            if (_atualMac is not null) _desligadasPorNos.Add(_atualMac);
-            Desligar(_atual);
-            _adiamento?.Complete();
+            _permitido = true;
+            adiamento = _adiamento;
             _adiamento = null;
-            LimparAtual();
         }
-        AoEvento?.Invoke(new AndroidRecusado());
-        AoFimDaTentativa?.Invoke(tentativa);
+        Concluir(adiamento);
+    }
+
+    /// <summary>
+    /// A pessoa clicou em Recusar (ou o prazo venceu). False se nao havia
+    /// celular: a janela volta a esperar por conta propria.
+    /// </summary>
+    public bool Recusar()
+    {
+        MiracastReceiverConnection conexao;
+        Deferral? adiamento;
+        lock (_trava)
+        {
+            if (_atual is null) return false;
+            var tentativa = new TentativaAndroid(_pinMostrado, _espelhou, true);
+            conexao = _atual;
+            adiamento = _adiamento;
+            if (_atualMac is not null) _desligadasPorNos.Add(_atualMac);
+            LimparAtual();
+            AoEvento?.Invoke(new AndroidRecusado());
+            AoFimDaTentativa?.Invoke(tentativa);
+        }
+        Desligar(conexao);
+        Concluir(adiamento);
+        return true;
+    }
+
+    /// <summary>
+    /// O video falhou na janela: desliga o celular e volta a esperar. Nao
+    /// conta como tentativa (o metodo nao muda).
+    /// </summary>
+    public void Encerrar()
+    {
+        MiracastReceiverConnection? conexao;
+        Deferral? adiamento;
+        lock (_trava)
+        {
+            conexao = _atual;
+            adiamento = _adiamento;
+            if (_atualMac is not null) _desligadasPorNos.Add(_atualMac);
+            LimparAtual();
+            AoEvento?.Invoke(new AndroidDesconectou());
+        }
+        if (conexao is not null) Desligar(conexao);
+        Concluir(adiamento);
     }
 
     private bool EhAAtual(MiracastReceiverConnection? conexao) =>
@@ -218,6 +276,7 @@ public sealed class RecepcaoMiracast : IDisposable
         _atual = null;
         _atualMac = null;
         _adiamento = null;
+        _permitido = false;
     }
 
     private static void Desligar(MiracastReceiverConnection conexao)
@@ -226,17 +285,30 @@ public sealed class RecepcaoMiracast : IDisposable
         catch (Exception) { } // ja' caiu
     }
 
+    private static void Concluir(Deferral? adiamento)
+    {
+        try { adiamento?.Complete(); }
+        catch (Exception) { } // a conexao ja' acabou
+    }
+
     private void FecharSessao()
     {
         MiracastReceiverSession? sessao;
+        MiracastReceiverConnection? conexao;
+        Deferral? adiamento;
         lock (_trava)
         {
             sessao = _sessao;
             _sessao = null;
-            _adiamento?.Complete();
+            conexao = _atual;
+            adiamento = _adiamento;
             LimparAtual();
             _desligadasPorNos.Clear();
+            // Um celular na janela sai com a sessao: a janela volta a esperar.
+            if (conexao is not null) AoEvento?.Invoke(new AndroidDesconectou());
         }
+        if (conexao is not null) Desligar(conexao);
+        Concluir(adiamento);
         if (sessao is null) return;
         sessao.ConnectionCreated -= ConexaoCriada;
         sessao.MediaSourceCreated -= VideoCriado;

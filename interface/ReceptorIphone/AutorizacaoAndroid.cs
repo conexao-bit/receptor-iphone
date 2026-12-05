@@ -26,6 +26,9 @@ public static class AutorizacaoAndroid
 {
     public const int PrazoPermissaoSegundos = 60;
 
+    /// <summary>Codigo na tela, ou permitido, sem o video chegar.</summary>
+    public const int PrazoCodigoSegundos = 120;
+
     public static MetodoAndroid Inicial => MetodoAndroid.Pin;
 
     public static MetodoAndroid Proximo(MetodoAndroid atual, TentativaAndroid tentativa) =>
@@ -35,4 +38,7 @@ public static class AutorizacaoAndroid
 
     public static bool PermissaoVenceu(DateTime pediuEm, DateTime agora) =>
         agora - pediuEm >= TimeSpan.FromSeconds(PrazoPermissaoSegundos);
+
+    public static bool CodigoVenceu(DateTime desde, DateTime agora) =>
+        agora - desde >= TimeSpan.FromSeconds(PrazoCodigoSegundos);
 }

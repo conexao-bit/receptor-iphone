@@ -53,8 +53,7 @@ public sealed class JanelaReceptor : Form
     private VideoComposto? _composto;
     private MetodoAndroid _metodo = AutorizacaoAndroid.Inicial;
     private bool _trocouParaPermitir;
-    private bool _permitiu;
-    private DateTime _pediuEm;
+    private DateTime _pediuEm; // inicio da espera atual (pedido, codigo ou permitido)
     private readonly System.Windows.Forms.Timer _prazo = new() { Interval = 1000 };
 
     // O uxplay cria (e pode recriar) a janela de video a cada espelhamento:
@@ -100,16 +99,20 @@ public sealed class JanelaReceptor : Form
         _ligar.Click += (_, _) => Ligar();
         _permitir.Click += (_, _) =>
         {
-            _permitiu = true;
+            Tratar(new AndroidPermitido());
             if (Tem1903) _miracast?.Permitir();
-            Mostrar();
         };
-        _recusar.Click += (_, _) => { if (Tem1903) _miracast?.Recusar(); };
+        _recusar.Click += (_, _) => RecusarAndroid();
         _prazo.Tick += (_, _) =>
         {
-            if (_estado is PedindoPermissao && !_permitiu
-                && AutorizacaoAndroid.PermissaoVenceu(_pediuEm, DateTime.Now) && Tem1903)
-                _miracast?.Recusar();
+            var agora = DateTime.Now;
+            var venceu = _estado switch
+            {
+                PedindoPermissao { Permitido: false } => AutorizacaoAndroid.PermissaoVenceu(_pediuEm, agora),
+                PedindoPermissao or MostrandoCodigo { Origem: Origem.Android } => AutorizacaoAndroid.CodigoVenceu(_pediuEm, agora),
+                _ => false,
+            };
+            if (venceu) RecusarAndroid();
         };
         Shown += async (_, _) =>
         {
@@ -139,10 +142,12 @@ public sealed class JanelaReceptor : Form
     {
         if (!LigarMiracastAoAbrir || !RecepcaoMiracast.Suportado()) return;
         _android = SituacaoAndroid.Ligando;
+        Mostrar();
         try
         {
             _composto = new VideoComposto(_videoAndroid);
             _composto.AoTamanho += (l, a) => NaJanela(() => Tratar(new AndroidGeometria(l, a)));
+            _composto.AoFalha += () => NaJanela(() => { if (Tem1903) _miracast?.Encerrar(); });
             var miracast = new RecepcaoMiracast();
             // Lido na thread do WinRT: a leitura de uma referencia basta.
             miracast.PodeAceitar = () => EstadoJanela.AceitaAndroid(_estado);
@@ -166,8 +171,21 @@ public sealed class JanelaReceptor : Form
         _metodo = proximo;
         _trocouParaPermitir = proximo == MetodoAndroid.Permitir;
         Mostrar();
-        try { await _miracast.TrocarMetodoAsync(proximo); }
-        catch (Exception) { _android = SituacaoAndroid.Falhou; Mostrar(); }
+        var trocou = false;
+        try { trocou = await _miracast.TrocarMetodoAsync(proximo); }
+        catch (Exception) { }
+        if (!trocou)
+        {
+            _android = SituacaoAndroid.Falhou;
+            Mostrar();
+        }
+    }
+
+    /// <summary>Recusar, ou o prazo venceu. Sem celular na sessao, a janela volta sozinha.</summary>
+    private void RecusarAndroid()
+    {
+        var recusou = Tem1903 && _miracast is not null && _miracast.Recusar();
+        if (!recusou) Tratar(new AndroidRecusado());
     }
 
     private static Label Rotulo(float tamanho, FontStyle estilo) => new()
@@ -261,13 +279,14 @@ public sealed class JanelaReceptor : Form
         if (e is AndroidPin or AndroidPedido) _trocouParaPermitir = false;
         var antes = _estado;
         _estado = EstadoJanela.Proximo(_estado, e);
-        if (_estado is PedindoPermissao && antes is not PedindoPermissao)
+        // Pedido, codigo do Android ou permitido sem video: cada um com prazo.
+        var esperando = _estado is PedindoPermissao or MostrandoCodigo { Origem: Origem.Android };
+        if (esperando && !Equals(antes, _estado))
         {
             _pediuEm = DateTime.Now;
-            _permitiu = false;
             _prazo.Start();
         }
-        else if (_estado is not PedindoPermissao)
+        else if (!esperando)
         {
             _prazo.Stop();
         }
@@ -312,9 +331,9 @@ public sealed class JanelaReceptor : Form
                 break;
             case PedindoPermissao p:
                 _titulo.Text = $"{p.Aparelho} quer espelhar";
-                _texto.Text = _permitiu ? "Conectando…" : "A tela dele vai aparecer nesta janela.";
+                _texto.Text = p.Permitido ? "Conectando…" : "A tela dele vai aparecer nesta janela.";
                 _codigo.Visible = false;
-                _botoes.Visible = !_permitiu;
+                _botoes.Visible = !p.Permitido;
                 _aviso.Visible = true;
                 break;
             case Transmitindo:
@@ -322,10 +341,11 @@ public sealed class JanelaReceptor : Form
                 break;
             default:
                 _titulo.Text = "Esperando o celular";
-                _texto.Text = _trocouParaPermitir
-                    ? "Este celular não usa código. Tente de novo no celular: esta janela vai pedir para você permitir."
-                    : $"No iPhone: Central de Controle > Espelhar Tela > {_nome}.\n" +
-                      "O iPhone e este computador precisam estar na mesma rede.\n\n" + TextoDoAndroid();
+                _texto.Text = $"No iPhone: Central de Controle > Espelhar Tela > {_nome}.\n" +
+                    "O iPhone e este computador precisam estar na mesma rede.\n\n" + TextoDoAndroid() +
+                    (_trocouParaPermitir
+                        ? "\n\nEste celular não usa código. Tente de novo no celular: esta janela vai pedir para você permitir."
+                        : "");
                 _codigo.Visible = false;
                 _aviso.Visible = true;
                 break;

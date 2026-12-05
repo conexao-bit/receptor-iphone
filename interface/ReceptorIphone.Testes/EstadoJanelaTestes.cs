@@ -52,8 +52,19 @@ public class EstadoJanelaTestes
         Assert.Equal(new Transmitindo(Origem.Android),
             EstadoJanela.Proximo(new MostrandoCodigo("4821", Origem.Android), new AndroidEspelhando()));
         Assert.Equal(new Transmitindo(Origem.Android),
-            EstadoJanela.Proximo(new PedindoPermissao("X"), new AndroidEspelhando()));
+            EstadoJanela.Proximo(new PedindoPermissao("X", Permitido: true), new AndroidEspelhando()));
     }
+
+    // Nada aparece sem o clique: video que chega antes do Permitir nao entra.
+    [Fact]
+    public void EspelhandoSemPermitirNaoMostraOVideo() =>
+        Assert.Equal(new PedindoPermissao("X"),
+            EstadoJanela.Proximo(new PedindoPermissao("X"), new AndroidEspelhando()));
+
+    [Fact]
+    public void PermitirMarcaOPedido() =>
+        Assert.Equal(new PedindoPermissao("X", Permitido: true),
+            EstadoJanela.Proximo(new PedindoPermissao("X"), new AndroidPermitido()));
 
     [Fact]
     public void AndroidDesconectouVoltaAEsperarDeQualquerEstadoDoAndroid()

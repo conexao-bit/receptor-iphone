@@ -21,9 +21,13 @@ public sealed partial class VideoComposto : IDisposable
     private readonly object _alvo;        // segura o alvo da janela vivo
     private readonly SpriteVisual _visual;
     private readonly MediaPlayer _player = new() { RealTimePlayback = true, IsMuted = true };
+    private readonly MediaPlayerSurface _superficie;
 
     /// <summary>Largura e altura do video (muda quando o celular gira).</summary>
     public event Action<int, int>? AoTamanho;
+
+    /// <summary>O video nao abriu ou parou com erro (chega fora da thread da janela).</summary>
+    public event Action? AoFalha;
 
     public VideoComposto(Control painel)
     {
@@ -43,8 +47,8 @@ public sealed partial class VideoComposto : IDisposable
         _visual = _compositor.CreateSpriteVisual();
         alvo.Root = _visual;
 
-        var superficie = _player.GetSurface(_compositor);
-        var pincel = _compositor.CreateSurfaceBrush(superficie.CompositionSurface);
+        _superficie = _player.GetSurface(_compositor);
+        var pincel = _compositor.CreateSurfaceBrush(_superficie.CompositionSurface);
         pincel.Stretch = CompositionStretch.Uniform;
         _visual.Brush = pincel;
         _player.PlaybackSession.NaturalVideoSizeChanged += (s, _) =>
@@ -52,6 +56,7 @@ public sealed partial class VideoComposto : IDisposable
             if (s.NaturalVideoWidth > 0 && s.NaturalVideoHeight > 0)
                 AoTamanho?.Invoke((int)s.NaturalVideoWidth, (int)s.NaturalVideoHeight);
         };
+        _player.MediaFailed += (_, _) => AoFalha?.Invoke();
         painel.Resize += Ajustar;
         Ajustar(null, EventArgs.Empty);
     }
@@ -77,6 +82,7 @@ public sealed partial class VideoComposto : IDisposable
     {
         _painel.Resize -= Ajustar;
         _player.Source = null;
+        _superficie.Dispose();
         _player.Dispose();
         GC.KeepAlive(_alvo);
         GC.KeepAlive(_controlador);

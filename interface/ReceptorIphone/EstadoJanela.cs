@@ -23,6 +23,9 @@ public abstract record EstadoJanela
             // Codigo novo (PIN errado, nova tentativa) so' antes do video.
             AndroidPin p when podeComecarAndroid => new MostrandoCodigo(p.Pin, Origem.Android),
             AndroidPedido p when podeComecarAndroid => new PedindoPermissao(p.Aparelho),
+            AndroidPermitido when atual is PedindoPermissao p => p with { Permitido = true },
+            // Nada aparece sem o clique: so' o pedido ja' permitido vira video.
+            AndroidEspelhando when atual is PedindoPermissao { Permitido: false } => atual,
             AndroidEspelhando when doAndroid => new Transmitindo(Origem.Android),
             AndroidDesconectou or AndroidRecusado when doAndroid => new Esperando(),
             _ => atual,
@@ -53,8 +56,8 @@ public sealed record Esperando : EstadoJanela;
 /// <summary>Um celular pediu o codigo: ele em letra grande.</summary>
 public sealed record MostrandoCodigo(string Codigo, Origem Origem = Origem.Iphone) : EstadoJanela;
 
-/// <summary>Um Android sem PIN quer espelhar: Permitir ou Recusar.</summary>
-public sealed record PedindoPermissao(string Aparelho) : EstadoJanela;
+/// <summary>Um Android sem PIN quer espelhar: Permitir ou Recusar (Permitido: ja' clicou).</summary>
+public sealed record PedindoPermissao(string Aparelho, bool Permitido = false) : EstadoJanela;
 
 /// <summary>O video do celular na janela, sem nada por cima.</summary>
 public sealed record Transmitindo(Origem Origem = Origem.Iphone) : EstadoJanela;

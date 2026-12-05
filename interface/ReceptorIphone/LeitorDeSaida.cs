@@ -30,6 +30,9 @@ public sealed record AndroidPin(string Aparelho, string Pin) : Evento;
 /// <summary>Um Android quer conectar sem PIN: a janela pede Permitir.</summary>
 public sealed record AndroidPedido(string Aparelho) : Evento;
 
+/// <summary>A pessoa clicou em Permitir no pedido do Android.</summary>
+public sealed record AndroidPermitido : Evento;
+
 /// <summary>O video do Android comecou a chegar.</summary>
 public sealed record AndroidEspelhando : Evento;
 
