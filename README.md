@@ -1,13 +1,20 @@
 # Receptor iPhone
 
 Programa para Windows que recebe o espelhamento de tela de um iPhone ou iPad
-(AirPlay) numa janela, para essa janela ser compartilhada numa chamada da
-plataforma da Conexão Tech.
+(AirPlay) ou de um Android (Miracast) numa janela, para essa janela ser
+compartilhada numa chamada da plataforma da Conexão Tech.
 
-O iPhone espelha no PC, o PC mostra a tela do iPhone na janela "iPhone —
+O celular espelha no PC, o PC mostra a tela dele na janela "Celular —
 Conexão Tech", e quem está na chamada compartilha essa janela pelo
-compartilhamento de tela de sempre. Só funciona com o iPhone e o PC na mesma
-rede.
+compartilhamento de tela de sempre. Um celular por vez.
+
+- **iPhone e iPad:** Central de Controle > Espelhar Tela > Conexão Tech (nome
+  do PC), e o código da janela. O iPhone e o PC precisam estar na mesma rede.
+- **Android:** Smart View ou Transmitir > Conexão Tech (nome do PC), e o código
+  da janela; aparelho que não usa código é aprovado com um clique em Permitir.
+  O celular só precisa estar perto do PC (Wi-Fi Direct), e a placa Wi-Fi do PC
+  precisa suportar Miracast. Celular sem a opção (Pixel, por exemplo) não
+  espelha. O que já foi conferido com um celular está em `docs/miracast.md`.
 
 ## Origem e licença
 

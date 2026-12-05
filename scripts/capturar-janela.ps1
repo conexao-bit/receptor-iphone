@@ -1,5 +1,5 @@
 # Abre o ReceptorIphone.exe publicado (dist\pacote), espera a janela "Esperando o
-# iPhone" e salva capturas para a pagina da Microsoft Store em dist\capturas: a
+# celular" e salva capturas para a pagina da Microsoft Store em dist\capturas: a
 # janela como esta' e ela centralizada numa tela 1920x1080 (a Store pede
 # capturas de computador de pelo menos 1366x768). Roda no CI (workflow capturas).
 $ErrorActionPreference = "Stop"

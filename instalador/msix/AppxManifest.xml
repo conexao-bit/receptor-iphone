@@ -31,17 +31,26 @@
     <Application Id="Receptor" Executable="ReceptorIphone.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
         DisplayName="Receptor de Tela Conexão Tech"
-        Description="Mostra a tela do iPhone ou iPad numa janela do PC, para compartilhar na chamada."
+        Description="Mostra a tela do iPhone, iPad ou Android numa janela do PC, para compartilhar na chamada."
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png" />
     </Application>
   </Applications>
 
-  <!-- O uxplay recebe o espelhamento: mDNS e as portas do AirPlay, de entrada. -->
+  <!--
+    O uxplay recebe o iPhone: mDNS e as portas do AirPlay, de entrada.
+    O ReceptorIphone.exe recebe o Android (Miracast): RTSP e RTP, de entrada.
+  -->
   <Extensions>
     <desktop2:Extension Category="windows.firewallRules">
       <desktop2:FirewallRules Executable="uxplay\uxplay.exe">
+        <desktop2:Rule Direction="in" IPProtocol="TCP" Profile="all" />
+        <desktop2:Rule Direction="in" IPProtocol="UDP" Profile="all" />
+      </desktop2:FirewallRules>
+    </desktop2:Extension>
+    <desktop2:Extension Category="windows.firewallRules">
+      <desktop2:FirewallRules Executable="ReceptorIphone.exe">
         <desktop2:Rule Direction="in" IPProtocol="TCP" Profile="all" />
         <desktop2:Rule Direction="in" IPProtocol="UDP" Profile="all" />
       </desktop2:FirewallRules>
