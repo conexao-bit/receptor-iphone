@@ -35,4 +35,83 @@ public class EstadoJanelaTestes
         Assert.IsType<Transmitindo>(
             EstadoJanela.Proximo(new Transmitindo(), new Geometria(500, 1080)));
     }
+
+    [Fact]
+    public void AndroidPinMostraOCodigoDoAndroid() =>
+        Assert.Equal(new MostrandoCodigo("4821", Origem.Android),
+            EstadoJanela.Proximo(new Esperando(), new AndroidPin("Galaxy S26 Ultra", "4821")));
+
+    [Fact]
+    public void AndroidPedidoPedePermissao() =>
+        Assert.Equal(new PedindoPermissao("Galaxy S26 Ultra"),
+            EstadoJanela.Proximo(new Esperando(), new AndroidPedido("Galaxy S26 Ultra")));
+
+    [Fact]
+    public void AndroidEspelhandoDepoisDoCodigoOuDaPermissao()
+    {
+        Assert.Equal(new Transmitindo(Origem.Android),
+            EstadoJanela.Proximo(new MostrandoCodigo("4821", Origem.Android), new AndroidEspelhando()));
+        Assert.Equal(new Transmitindo(Origem.Android),
+            EstadoJanela.Proximo(new PedindoPermissao("X"), new AndroidEspelhando()));
+    }
+
+    [Fact]
+    public void AndroidDesconectouVoltaAEsperarDeQualquerEstadoDoAndroid()
+    {
+        Assert.IsType<Esperando>(EstadoJanela.Proximo(new Transmitindo(Origem.Android), new AndroidDesconectou()));
+        Assert.IsType<Esperando>(EstadoJanela.Proximo(new MostrandoCodigo("1", Origem.Android), new AndroidDesconectou()));
+        Assert.IsType<Esperando>(EstadoJanela.Proximo(new PedindoPermissao("X"), new AndroidDesconectou()));
+    }
+
+    [Fact]
+    public void RecusarAPermissaoVoltaAEsperar() =>
+        Assert.IsType<Esperando>(EstadoJanela.Proximo(new PedindoPermissao("X"), new AndroidRecusado()));
+
+    [Fact]
+    public void AndroidDuranteIphoneNaoMudaNada()
+    {
+        foreach (var atual in new EstadoJanela[] { new Transmitindo(), new MostrandoCodigo("1405") })
+        {
+            Assert.False(EstadoJanela.AceitaAndroid(atual));
+            Assert.Equal(atual, EstadoJanela.Proximo(atual, new AndroidPin("X", "9")));
+            Assert.Equal(atual, EstadoJanela.Proximo(atual, new AndroidPedido("X")));
+            Assert.Equal(atual, EstadoJanela.Proximo(atual, new AndroidEspelhando()));
+            Assert.Equal(atual, EstadoJanela.Proximo(atual, new AndroidDesconectou()));
+        }
+        Assert.True(EstadoJanela.AceitaAndroid(new Esperando()));
+        Assert.False(EstadoJanela.AceitaAndroid(new Transmitindo(Origem.Android)));
+        Assert.False(EstadoJanela.AceitaAndroid(new PedindoPermissao("X")));
+    }
+
+    [Fact]
+    public void IphoneDuranteAndroidNaoMudaNada()
+    {
+        foreach (var atual in new EstadoJanela[] {
+            new Transmitindo(Origem.Android), new MostrandoCodigo("1", Origem.Android), new PedindoPermissao("X") })
+        {
+            Assert.Equal(atual, EstadoJanela.Proximo(atual, new CodigoPedido("1405")));
+            Assert.Equal(atual, EstadoJanela.Proximo(atual, new Espelhando()));
+            Assert.Equal(atual, EstadoJanela.Proximo(atual, new Desconectou()));
+        }
+    }
+
+    [Fact]
+    public void TamanhoSoDaOrigemQueEspelha()
+    {
+        Assert.True(EstadoJanela.TamanhoVale(new Esperando(), new Geometria(500, 1080)));
+        Assert.True(EstadoJanela.TamanhoVale(new Transmitindo(), new Geometria(500, 1080)));
+        Assert.False(EstadoJanela.TamanhoVale(new Transmitindo(Origem.Android), new Geometria(500, 1080)));
+        Assert.True(EstadoJanela.TamanhoVale(new Transmitindo(Origem.Android), new AndroidGeometria(1080, 2340)));
+        Assert.False(EstadoJanela.TamanhoVale(new Transmitindo(), new AndroidGeometria(1080, 2340)));
+    }
+
+    // Um celular por vez: um PIN ou pedido novo nao tira da janela o Android
+    // que ja' espelha.
+    [Fact]
+    public void PedidoDeOutroAndroidNaoTiraOVideo()
+    {
+        var atual = new Transmitindo(Origem.Android);
+        Assert.Equal(atual, EstadoJanela.Proximo(atual, new AndroidPin("Outro", "1111")));
+        Assert.Equal(atual, EstadoJanela.Proximo(atual, new AndroidPedido("Outro")));
+    }
 }

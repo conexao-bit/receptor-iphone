@@ -21,6 +21,27 @@ public sealed record Geometria(int Largura, int Altura) : Evento;
 /// <summary>A conexao com o iPhone fechou.</summary>
 public sealed record Desconectou : Evento;
 
+/// <summary>De onde vem a tela que esta na janela.</summary>
+public enum Origem { Iphone, Android }
+
+/// <summary>Um Android quer conectar e o Windows deu o PIN para mostrar.</summary>
+public sealed record AndroidPin(string Aparelho, string Pin) : Evento;
+
+/// <summary>Um Android quer conectar sem PIN: a janela pede Permitir.</summary>
+public sealed record AndroidPedido(string Aparelho) : Evento;
+
+/// <summary>O video do Android comecou a chegar.</summary>
+public sealed record AndroidEspelhando : Evento;
+
+/// <summary>Tamanho do video do Android (em pe' ou deitado).</summary>
+public sealed record AndroidGeometria(int Largura, int Altura) : Evento;
+
+/// <summary>A conexao com o Android terminou.</summary>
+public sealed record AndroidDesconectou : Evento;
+
+/// <summary>A pessoa recusou (ou o prazo venceu) o pedido do Android.</summary>
+public sealed record AndroidRecusado : Evento;
+
 /// <summary>
 /// Le uma linha da saida do uxplay.exe. As expressoes seguem o texto do
 /// UxPlay 1.74; mudar a versao do UxPlay exige conferir estas linhas.
