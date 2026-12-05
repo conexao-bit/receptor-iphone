@@ -2,16 +2,25 @@ namespace ReceptorIphone;
 
 /// <summary>
 /// A unica janela do receptor, do comeco ao fim: e' ela que a pessoa
-/// compartilha na chamada. O uxplay cria a janela de video dele e ela e'
-/// encaixada no painel _video (EncaixeDoVideo); por cima, enquanto nao ha'
-/// video, o passo a passo e o codigo. O iPhone
-/// parar e voltar nao fecha a janela, entao o compartilhamento nao cai.
+/// compartilha na chamada. O iPhone: o uxplay cria a janela de video dele e
+/// ela e' encaixada no painel _video (EncaixeDoVideo). O Android: o Miracast
+/// do Windows, desenhado por composicao no painel _videoAndroid
+/// (VideoComposto). Por cima, enquanto nao ha' video, o passo a passo, o
+/// codigo ou o pedido de permissao. Um celular por vez; o celular parar e
+/// voltar nao fecha a janela, entao o compartilhamento nao cai.
 /// </summary>
 public sealed class JanelaReceptor : Form
 {
-    public const string Titulo = "iPhone — Conexão Tech";
+    public const string Titulo = "Celular — Conexão Tech";
+
+    /// <summary>
+    /// A sessao Miracast liga com a janela. A medida da chamada (escutar
+    /// piora o Wi-Fi?) ficou para a validacao: docs/miracast.md.
+    /// </summary>
+    private const bool LigarMiracastAoAbrir = true;
 
     private readonly Panel _video = new() { Dock = DockStyle.Fill, BackColor = Color.Black };
+    private readonly Panel _videoAndroid = new() { Dock = DockStyle.Fill, BackColor = Color.Black, Visible = false };
     private readonly Panel _aviso = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(17, 18, 20) };
     private readonly Label _titulo = Rotulo(16, FontStyle.Bold);
     private readonly Label _texto = Rotulo(12, FontStyle.Regular);
@@ -27,12 +36,26 @@ public sealed class JanelaReceptor : Form
         FlatStyle = FlatStyle.Flat,
         Padding = new Padding(12, 6, 12, 6),
     };
+    private readonly Button _permitir = Botao("Permitir", Color.FromArgb(88, 101, 242));
+    private readonly Button _recusar = Botao("Recusar", Color.FromArgb(64, 66, 73));
+    private readonly FlowLayoutPanel _botoes = new() { AutoSize = true, Visible = false, Margin = new Padding(0) };
 
     private readonly string _nome = Argumentos.NomeNoIphone(Environment.MachineName);
     private ProcessoUxplay? _processo;
     private EstadoJanela _estado = new Esperando();
     private bool _parou;
     private IntPtr _janelaDoVideo;
+
+    // Android (Miracast). _android diz o que a espera mostra sobre ele.
+    private enum SituacaoAndroid { SemSuporte, Ligando, Ligado, Falhou }
+    private SituacaoAndroid _android = SituacaoAndroid.SemSuporte;
+    private RecepcaoMiracast? _miracast;
+    private VideoComposto? _composto;
+    private MetodoAndroid _metodo = AutorizacaoAndroid.Inicial;
+    private bool _trocouParaPermitir;
+    private bool _permitiu;
+    private DateTime _pediuEm;
+    private readonly System.Windows.Forms.Timer _prazo = new() { Interval = 1000 };
 
     // O uxplay cria (e pode recriar) a janela de video a cada espelhamento:
     // a procura repete enquanto ele roda e encaixa a que aparecer.
@@ -54,7 +77,8 @@ public sealed class JanelaReceptor : Form
             Padding = new Padding(24),
             AutoScroll = true,
         };
-        coluna.Controls.AddRange([_titulo, _texto, _codigo, _ligar]);
+        _botoes.Controls.AddRange([_permitir, _recusar]);
+        coluna.Controls.AddRange([_titulo, _texto, _codigo, _botoes, _ligar]);
         coluna.Resize += (_, _) =>
         {
             foreach (Control c in coluna.Controls)
@@ -63,6 +87,7 @@ public sealed class JanelaReceptor : Form
         _aviso.Controls.Add(coluna);
 
         Controls.Add(_video);
+        Controls.Add(_videoAndroid);
         Controls.Add(_aviso);
         _aviso.BringToFront();
 
@@ -73,8 +98,76 @@ public sealed class JanelaReceptor : Form
                 EncaixeDoVideo.Ajustar(_janelaDoVideo, _video.ClientSize);
         };
         _ligar.Click += (_, _) => Ligar();
-        Shown += (_, _) => Ligar();
+        _permitir.Click += (_, _) =>
+        {
+            _permitiu = true;
+            if (Tem1903) _miracast?.Permitir();
+            Mostrar();
+        };
+        _recusar.Click += (_, _) => { if (Tem1903) _miracast?.Recusar(); };
+        _prazo.Tick += (_, _) =>
+        {
+            if (_estado is PedindoPermissao && !_permitiu
+                && AutorizacaoAndroid.PermissaoVenceu(_pediuEm, DateTime.Now) && Tem1903)
+                _miracast?.Recusar();
+        };
+        Shown += async (_, _) =>
+        {
+            Ligar();
+            await LigarAndroid();
+        };
         Mostrar();
+    }
+
+    /// <summary>O MiracastReceiver chegou no Windows 10 1903.</summary>
+    [System.Runtime.Versioning.SupportedOSPlatformGuard("windows10.0.18362.0")]
+    private static bool Tem1903 => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 18362);
+
+    private static Button Botao(string texto, Color fundo) => new()
+    {
+        Text = texto,
+        AutoSize = true,
+        Font = new Font("Segoe UI", 12),
+        ForeColor = Color.White,
+        BackColor = fundo,
+        FlatStyle = FlatStyle.Flat,
+        Padding = new Padding(12, 6, 12, 6),
+        Margin = new Padding(0, 0, 12, 0),
+    };
+
+    private async Task LigarAndroid()
+    {
+        if (!LigarMiracastAoAbrir || !RecepcaoMiracast.Suportado()) return;
+        _android = SituacaoAndroid.Ligando;
+        try
+        {
+            _composto = new VideoComposto(_videoAndroid);
+            _composto.AoTamanho += (l, a) => NaJanela(() => Tratar(new AndroidGeometria(l, a)));
+            var miracast = new RecepcaoMiracast();
+            // Lido na thread do WinRT: a leitura de uma referencia basta.
+            miracast.PodeAceitar = () => EstadoJanela.AceitaAndroid(_estado);
+            miracast.AoEvento += e => NaJanela(() => Tratar(e));
+            miracast.AoVideo += fonte => NaJanela(() => _composto?.Mostrar(fonte));
+            miracast.AoFimDaTentativa += t => NaJanela(() => FimDaTentativa(t));
+            _miracast = miracast;
+            _android = await miracast.IniciarAsync(_nome, _metodo) ? SituacaoAndroid.Ligado : SituacaoAndroid.Falhou;
+        }
+        catch (Exception)
+        {
+            _android = SituacaoAndroid.Falhou;
+        }
+        Mostrar();
+    }
+
+    private async void FimDaTentativa(TentativaAndroid tentativa)
+    {
+        var proximo = AutorizacaoAndroid.Proximo(_metodo, tentativa);
+        if (proximo == _metodo || _miracast is null || !Tem1903) return;
+        _metodo = proximo;
+        _trocouParaPermitir = proximo == MetodoAndroid.Permitir;
+        Mostrar();
+        try { await _miracast.TrocarMetodoAsync(proximo); }
+        catch (Exception) { _android = SituacaoAndroid.Falhou; Mostrar(); }
     }
 
     private static Label Rotulo(float tamanho, FontStyle estilo) => new()
@@ -91,7 +184,9 @@ public sealed class JanelaReceptor : Form
     {
         _processo?.Dispose();
         _parou = false;
-        _estado = new Esperando();
+        // So' a tela do iPhone volta a esperar: o Android na janela continua.
+        if (_estado is MostrandoCodigo { Origem: Origem.Iphone } or Transmitindo { Origem: Origem.Iphone })
+            _estado = new Esperando();
         Mostrar();
 
         var pasta = Path.GetDirectoryName(CaminhoDoUxplay())!;
@@ -158,8 +253,26 @@ public sealed class JanelaReceptor : Form
 
     private void Tratar(Evento e)
     {
-        if (e is Geometria g) AjustarTamanho(g.Largura, g.Altura);
+        if (EstadoJanela.TamanhoVale(_estado, e))
+        {
+            if (e is Geometria g) AjustarTamanho(g.Largura, g.Altura);
+            if (e is AndroidGeometria a) AjustarTamanho(a.Largura, a.Altura);
+        }
+        if (e is AndroidPin or AndroidPedido) _trocouParaPermitir = false;
+        var antes = _estado;
         _estado = EstadoJanela.Proximo(_estado, e);
+        if (_estado is PedindoPermissao && antes is not PedindoPermissao)
+        {
+            _pediuEm = DateTime.Now;
+            _permitiu = false;
+            _prazo.Start();
+        }
+        else if (_estado is not PedindoPermissao)
+        {
+            _prazo.Stop();
+        }
+        if (antes is Transmitindo { Origem: Origem.Android } && _estado is not Transmitindo { Origem: Origem.Android })
+            _composto?.Parar();
         Mostrar();
     }
 
@@ -173,7 +286,12 @@ public sealed class JanelaReceptor : Form
 
     private void Mostrar()
     {
-        if (_parou)
+        var android = _estado is Transmitindo { Origem: Origem.Android };
+        _videoAndroid.Visible = android;
+        _video.Visible = !android;
+        _botoes.Visible = false;
+        // O uxplay parado nao cobre o Android que esta' na janela.
+        if (_parou && !android && _estado is not PedindoPermissao && _estado is not MostrandoCodigo { Origem: Origem.Android })
         {
             _titulo.Text = "O receptor parou.";
             _texto.Text = "Clique para ligar de novo. Se continuar parando, feche e abra o Receptor de Tela Conexão Tech.";
@@ -186,27 +304,49 @@ public sealed class JanelaReceptor : Form
         switch (_estado)
         {
             case MostrandoCodigo c:
-                _titulo.Text = "Digite no iPhone:";
+                _titulo.Text = c.Origem == Origem.Android ? "Digite no celular:" : "Digite no iPhone:";
                 _texto.Text = "";
                 _codigo.Text = c.Codigo;
                 _codigo.Visible = true;
+                _aviso.Visible = true;
+                break;
+            case PedindoPermissao p:
+                _titulo.Text = $"{p.Aparelho} quer espelhar";
+                _texto.Text = _permitiu ? "Conectando…" : "A tela dele vai aparecer nesta janela.";
+                _codigo.Visible = false;
+                _botoes.Visible = !_permitiu;
                 _aviso.Visible = true;
                 break;
             case Transmitindo:
                 _aviso.Visible = false;
                 break;
             default:
-                _titulo.Text = "Esperando o iPhone";
-                _texto.Text = $"No iPhone: Central de Controle > Espelhar Tela > {_nome}.\n\n" +
-                              "O iPhone e este computador precisam estar na mesma rede.";
+                _titulo.Text = "Esperando o celular";
+                _texto.Text = _trocouParaPermitir
+                    ? "Este celular não usa código. Tente de novo no celular: esta janela vai pedir para você permitir."
+                    : $"No iPhone: Central de Controle > Espelhar Tela > {_nome}.\n" +
+                      "O iPhone e este computador precisam estar na mesma rede.\n\n" + TextoDoAndroid();
                 _codigo.Visible = false;
                 _aviso.Visible = true;
                 break;
         }
     }
 
+    private string TextoDoAndroid() => _android switch
+    {
+        SituacaoAndroid.SemSuporte => "Este computador não recebe Android.",
+        SituacaoAndroid.Falhou => "Não deu para receber Android agora. Feche e abra o receptor para tentar de novo.",
+        _ => $"No Android: Smart View ou Transmitir > {_nome}.\n" +
+             "Celular sem essa opção (Pixel, por exemplo) não espelha.",
+    };
+
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
+        _prazo.Stop();
+        if (Tem1903) _miracast?.Dispose();
+        _miracast = null;
+        _composto?.Dispose();
+        _composto = null;
         _procura.Stop();
         _processo?.Dispose();
         _processo = null;
