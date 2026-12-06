@@ -25,8 +25,9 @@ S26 Ultra pelo Smart View:
 Receptor instalado pela Microsoft Store (público privado), no mesmo PC, com o
 Samsung pelo Smart View:
 
-- O PC aparece no Samsung com um nome que menciona a Conexão Tech (o texto
-  exato não foi anotado).
+- O PC aparece no Samsung como "Conexão Tech (ALIENWARE-M15)": o
+  `FriendlyName` é o mesmo do AirPlay (`Argumentos.NomeNoIphone`), com o nome
+  do computador (`Environment.MachineName`) entre parênteses.
 - O Samsung pediu o código da janela: **8 dígitos**. O caminho do PIN
   (`PinDisplayRequired`, `e.Pin` no `ConnectionCreated`) funciona com ele, então
   o Samsung nunca chega ao "Permitir".
