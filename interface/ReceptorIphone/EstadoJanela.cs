@@ -46,6 +46,13 @@ public abstract record EstadoJanela
         _ => false,
     };
 
+    /// <summary>
+    /// Sem celular, a janela volta ao tamanho com que abriu: o tamanho do
+    /// celular que saiu (deitado, por exemplo) nao fica para tras.
+    /// </summary>
+    public static bool VoltaAoTamanhoInicial(EstadoJanela anterior, EstadoJanela novo) =>
+        novo is Esperando && anterior is not Esperando;
+
     static bool EhDoAndroid(EstadoJanela atual) =>
         atual is PedindoPermissao or MostrandoCodigo { Origem: Origem.Android } or Transmitindo { Origem: Origem.Android };
 }
