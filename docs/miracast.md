@@ -20,6 +20,25 @@ S26 Ultra pelo Smart View:
 - O compartilhamento de janela do Chrome captura o vídeo e acompanha o
   celular girando.
 
+## Visto em 2026-12-05, com o pacote da Store (0.2.0.0)
+
+Receptor instalado pela Microsoft Store (público privado), no mesmo PC, com o
+Samsung pelo Smart View:
+
+- O PC aparece no Samsung com um nome que menciona a Conexão Tech (o texto
+  exato não foi anotado).
+- O Samsung pediu o código da janela: **8 dígitos**. O caminho do PIN
+  (`PinDisplayRequired`, `e.Pin` no `ConnectionCreated`) funciona com ele, então
+  o Samsung nunca chega ao "Permitir".
+- O vídeo aparece na janela e gira junto com o celular.
+- O Windows não perguntou nada sobre o firewall.
+- A janela "Celular — Conexão Tech" compartilhada numa chamada mostra o
+  Samsung.
+
+Ainda sem conferência: o caminho "Permitir" (aparelho sem PIN), o segundo
+celular, o iPhone com o Android na janela e a medida de perda e jitter da
+chamada (itens 2, 3 e 5 abaixo).
+
 ## Não conferido
 
 A sondagem com o celular (PIN, aprovação na janela, nome, firewall, efeito na
