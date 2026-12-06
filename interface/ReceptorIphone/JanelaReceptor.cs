@@ -214,7 +214,10 @@ public sealed class JanelaReceptor : Form
         _parou = false;
         // So' a tela do iPhone volta a esperar: o Android na janela continua.
         if (_estado is MostrandoCodigo { Origem: Origem.Iphone } or Transmitindo { Origem: Origem.Iphone })
+        {
             _estado = new Esperando();
+            AjustarTamanho(0, 0);
+        }
         Mostrar();
 
         var pasta = Path.GetDirectoryName(CaminhoDoUxplay())!;
@@ -302,6 +305,7 @@ public sealed class JanelaReceptor : Form
         }
         if (antes is Transmitindo { Origem: Origem.Android } && _estado is not Transmitindo { Origem: Origem.Android })
             _composto?.Parar();
+        if (EstadoJanela.VoltaAoTamanhoInicial(antes, _estado)) AjustarTamanho(0, 0);
         Mostrar();
     }
 
@@ -322,8 +326,10 @@ public sealed class JanelaReceptor : Form
         // O uxplay parado nao cobre o Android que esta' na janela.
         if (_parou && !android && _estado is not PedindoPermissao && _estado is not MostrandoCodigo { Origem: Origem.Android })
         {
-            _titulo.Text = "O receptor parou.";
-            _texto.Text = "Clique para ligar de novo. Se continuar parando, feche e abra o Receptor de Tela Conexão Tech.";
+            // So' o receptor do iPhone (o uxplay) para; o do Android e' outro.
+            _titulo.Text = "O receptor do iPhone parou.";
+            _texto.Text = (_android == SituacaoAndroid.Ligado ? "O Android continua funcionando. " : "") +
+                "Clique para ligar o do iPhone de novo. Se continuar parando, feche e abra o Receptor de Tela Conexão Tech.";
             _codigo.Visible = false;
             _ligar.Visible = true;
             _aviso.Visible = true;

@@ -12,7 +12,7 @@
     <AssemblyName>ReceptorIphone</AssemblyName>
     <Product>Receptor iPhone</Product>
     <Company>Conexão Tech</Company>
-    <Version>0.2.1</Version>
+    <Version>0.2.2</Version>
     <!-- Um .exe so', sem o runtime do .NET instalado na maquina. -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>

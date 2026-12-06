@@ -125,4 +125,15 @@ public class EstadoJanelaTestes
         Assert.Equal(atual, EstadoJanela.Proximo(atual, new AndroidPin("Outro", "1111")));
         Assert.Equal(atual, EstadoJanela.Proximo(atual, new AndroidPedido("Outro")));
     }
+
+    // Sem celular, a janela volta ao tamanho com que abriu.
+    [Fact]
+    public void VoltaAoTamanhoInicialQuandoOCelularSai()
+    {
+        Assert.True(EstadoJanela.VoltaAoTamanhoInicial(new Transmitindo(Origem.Android), new Esperando()));
+        Assert.True(EstadoJanela.VoltaAoTamanhoInicial(new Transmitindo(), new Esperando()));
+        Assert.True(EstadoJanela.VoltaAoTamanhoInicial(new MostrandoCodigo("1234"), new Esperando()));
+        Assert.False(EstadoJanela.VoltaAoTamanhoInicial(new Esperando(), new Esperando()));
+        Assert.False(EstadoJanela.VoltaAoTamanhoInicial(new Esperando(), new Transmitindo()));
+    }
 }
