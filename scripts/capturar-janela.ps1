@@ -51,6 +51,23 @@ $g.Dispose()
 $tela.Save((Join-Path $saida "loja-1920x1080.png"), [Drawing.Imaging.ImageFormat]::Png)
 $bmp.Dispose(); $tela.Dispose()
 
+# A tela inteira, para ver onde a janela abriu (nao vai para a Store), e a
+# posicao dela em relacao a area de trabalho do monitor principal.
+Add-Type -AssemblyName System.Windows.Forms
+$monitor = [System.Windows.Forms.Screen]::PrimaryScreen
+$area = $monitor.WorkingArea
+$b = $monitor.Bounds
+$inteira = New-Object Drawing.Bitmap $b.Width, $b.Height
+$g = [Drawing.Graphics]::FromImage($inteira)
+$g.CopyFromScreen($b.Left, $b.Top, 0, 0, $inteira.Size)
+$g.Dispose()
+$inteira.Save((Join-Path $saida "tela-inteira.png"), [Drawing.Imaging.ImageFormat]::Png)
+$inteira.Dispose()
+$sobraEsq = $r.L - $area.Left; $sobraDir = $area.Right - $r.Rt
+$sobraCima = $r.T - $area.Top; $sobraBaixo = $area.Bottom - $r.B
+Write-Output "posicao: janela L=$($r.L) T=$($r.T) ${l}x${a}; area $($area.Left),$($area.Top) $($area.Width)x$($area.Height)"
+Write-Output "posicao: sobra esquerda=$sobraEsq direita=$sobraDir cima=$sobraCima baixo=$sobraBaixo"
+
 Stop-Process -Id $p.Id -Force
 Get-Process uxplay -ErrorAction SilentlyContinue | Stop-Process -Force
 Write-Output "capturas: janela ${l}x${a}, loja 1920x1080 em $saida"
