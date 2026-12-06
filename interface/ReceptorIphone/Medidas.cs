@@ -19,4 +19,12 @@ public static class Medidas
         var escala = Math.Min(Teto * areaDeTrabalho.Width / l, Teto * areaDeTrabalho.Height / a);
         return new Size((int)Math.Round(l * escala), (int)Math.Round(a * escala));
     }
+
+    /// <summary>
+    /// Canto de cima da janela para ela ficar no centro da area de trabalho
+    /// (de qualquer monitor). Maior que a area, comeca no canto dela.
+    /// </summary>
+    public static Point NoCentro(Size janela, Rectangle area) => new(
+        area.Left + Math.Max(0, (area.Width - janela.Width) / 2),
+        area.Top + Math.Max(0, (area.Height - janela.Height) / 2));
 }

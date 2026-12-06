@@ -64,8 +64,9 @@ public sealed class JanelaReceptor : Form
     {
         Text = Titulo;
         BackColor = Color.Black;
-        StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = Medidas.AreaDoVideo(0, 0, AreaDeTrabalho());
+        // Tamanho e posicao no OnLoad: ler a tela aqui criaria a janela, e o
+        // CenterScreen centralizava o tamanho padrao antes de ela crescer.
+        StartPosition = FormStartPosition.Manual;
         MinimumSize = new Size(240, 320);
 
         var coluna = new FlowLayoutPanel
@@ -197,6 +198,15 @@ public sealed class JanelaReceptor : Form
     };
 
     private Size AreaDeTrabalho() => Screen.FromControl(this).WorkingArea.Size;
+
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        // O monitor onde esta' o mouse: o de onde a pessoa abriu o receptor.
+        var area = Screen.FromPoint(Cursor.Position).WorkingArea;
+        ClientSize = Medidas.AreaDoVideo(0, 0, area.Size);
+        Location = Medidas.NoCentro(Size, area);
+    }
 
     private void Ligar()
     {
